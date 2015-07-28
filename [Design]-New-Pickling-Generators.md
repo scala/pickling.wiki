@@ -77,3 +77,70 @@ setting values
 
 - Unsafe vs. Java reflection should actually be a RUNTIME decision (if possible)
 - We should outline what "constructor unification" is, in my vernacular.
+
+
+
+# Examples
+
+Here are a set of examples, and how pickler should operate>
+
+
+# Example 1 - Case class
+
+```scala
+case class Foo(x: int)
+```
+
+- Pickling should always be able to generate a `Foo` pickler/unpickler *if* there is an implicit `Int` pickler available.
+- The pickler/unpickler should be generated with the `direct` method (i.e. just calls constructor directly)
+
+
+# Example 2 - Singleton object
+
+```scala
+object Bar { .. }
+```
+
+- Pickling should issue a warning that singletons are not serialized across JVMs, but instead just referenced.
+- Pickling should always be able to generate a `Bar` pickler
+- The pickler/unpickler should be generated with the `direct` method.
+
+# Example 3 - Simple Serializable Object
+
+```scala
+class Foo(private var bar: Int) extends java.io.Serializable
+```
+
+- Pickling should issue a debug/warning message that it needs to use Reflection to implement this pickler.
+- Pickling should always be able to generate the `Foo` pickler IF an `Int` pickler is available implicitly
+- Pickling should encode a pickling/unpickling strategy that can be customized at runtime to either use `reflection` or `unsafe` algorithms.
+
+# Example 4 - Complicated Serializable Object
+
+```scala
+class Foo(private var bar: Int) extends java.io.Serializable {
+  override protected def writeObject(o: ObjectOuputStream): Unit = {
+    ...
+  }
+}
+```
+*Note: Complicated => means that either writeObject or readObject is implemented.*
+
+- Pickling should issue a warning that this serializable class has custom write/read methods.  This
+  can be configured to be a always error, via `import pickling.static.simpleSerializableOnly`.
+- **Short Term** - Pickling can fallback to runtime pickler generation.  If `import pickling.static.staticOnly` is available, instead we issue an error.
+- **Long Term** - Read the bytecode of read/write object and generate the pickler to mimic the behavior, only interacting with a PReader/PWriter instead of an ObjectStream.
+
+# Example Java JPA classes
+
+```java
+class Foo {
+   public Foo() {}
+   @Id   private int id;
+   @Field private String name;
+}
+```
+
+- Pickling should issue a debug/warning message that it needs to use Reflection to implement this pickler.
+- Pickling should always be able to generate the `Foo` pickler IF an `Int` pickler and a `String` pickler is available implicitly
+- Pickling should encode a pickling/unpickling strategy that can be customized at runtime to either use `reflection` or `unsafe` algorithms.
