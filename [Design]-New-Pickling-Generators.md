@@ -45,7 +45,9 @@ Here is a set of pickler implementations, in order of preference, we'd like to u
 This implementation involves trying to directly call the constructor of the class.
 
 *Applicable*
-- Classes fully defined by constructor (e.g. case classes)
+- Scala Case classes
+- JPA annotated classes (if methods are not private)
+- Classes fully defined by constructor (if we can detect it)
 
 ### sun.misc.Unsafe
 
@@ -54,15 +56,24 @@ This implementation involves the use of sun.misc.Unsafe to look up field layouts
 *Applicable*
 
 - Not running in Android (no Unsafe)
-- Simple data classes (No fancy constructor)
-- Cannot compile with direct bytecode references to the constructor
+- java.io.Serializable (without fancy writeObject/readObject)
+- Can use on any object, but not 100% safe.
 
 ### Java reflection
 
-This implementation involves calling the constructor of a class via java reflection.
+This implementation involves calling the constructor of a class via java reflection, and 
+setting values
 
 *Applicable*
 
-- Simple data classes w/ full constructor
-- 
+- JPA classes (Where not all fields/methods are public *or* constructor cannot be unified)
+- java.io.Serializable (without fancy writeObject/readObject)
+- Can set private method calls to public (i.e. not with some security managers).
+- Can use on any object, but not 100% safe.
 
+
+
+# Caveats / TODOs
+
+- Unsafe vs. Java reflection should actually be a RUNTIME decision (if possible)
+- We should outline what "constructor unification" is, in my vernacular.
