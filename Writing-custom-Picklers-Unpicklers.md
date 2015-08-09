@@ -140,7 +140,67 @@ override def unpickle(tag: String, reader: PReader): Any =
 You can see the benefit of having a type tag, as we're using this to
 catch a serialized `null` value versus an instance of `Foo`.
 
-## TODO - Handlign subclasses
+## Handling unknown subclasses
+
+You may have noticed that the `Foo` class is NOT final, so it could have subclasses.
+Our current pickler will drop any information from these subclasses.  Ideally,
+we'd like to be able to handle possible subclasses in our pickler.  To do so,
+we'll need to rely on the runtime registry of `picklers` and `unpicklers` built
+into to scala pickling.
+
+To do so, we first need to alter our pickling methods to check if we're pickling
+a subclass of `Foo`, and delegate to its pickler in that instance.
+
+```scala
+override def pickle(picklee: Foo, builder: PBuilder): Unit =
+  if(picklee == null) {
+    builder.hintTag(Defaults.nullPickler.tag)
+    Defaults.nullPickler.pickle(null, builder)
+  } else if(picklee.getClass != classOf[Foo]) {
+    // We are pickling a subclass, let's delegate down to its pickler
+    val realTag =
+      FastTypeTag.mkRaw(clazz,  scala.reflect.runtime.universe.runtimeMirror(picklee.getClass.getClassLoader))
+    // Lookup a preregistered pickler for this tag,
+    // or possibly create a new one on the fly.
+    val pickler =
+      scala.pickling.internal.currentRuntime.picklers.genPickler(classLoader, clazz, tag)
+    // Pickle the entry  
+    pickler.pickle(picklee, builder)  
+  } else {
+    builder.hintTag(tag) // This is always required
+    builder.beginEntry(picklee)
+       builder.putField("x", { fieldBuilder =>
+          stringPickler.pickle(picklee.x, fieldBuilder)
+       })
+    builder.endEntry()
+  }
+```
+
+This has the basic algorithm outline of:
+
+1. Check to see if we're on a subclass of `Foo`
+2. Create a new string type tag for the actual subclass.
+3. Lookup (or create) a pickler for the subclass and delegate to its implementation.
+
+Next, we also need to adjust our unpickler to handle the new (unknown) subclass.
+
+```scala
+override def unpickle(tag: String, reader: PReader): Any =
+  if(tag == FastTypeTag.Null.key) null
+  else tag match {
+    case FastTypeTag[Foo].key =>
+      val x = stringUnpickler.unpickleEntry(reader.readField("x"))
+      new Foo(x.asInstanceOf[String])
+    case other =>
+      // Look up an unpickler, or generate one on the fly
+      val up = scala.pickling.internal.currentRuntime.picklers.genUnpickler(
+        scala.pickling.internal.currentMirror, tagKey)
+      up.unpickle(tag, reader)  
+  }
+```
+
+Here, we simple check to see if the tag matches our expected value, and if not
+we look for the registered pickler for the given tag.
 
 ## Eliding type tags
 
@@ -320,6 +380,6 @@ The above code follows this algorithm:
    Preregister for the `oid` you'll need for your object.
 3. Create an instance of `Node` we register with the object cache.  This
    instance will be used everywhere the reader finds an oid reference.
-4. REad any fields which may have circular references. *note:* this
+4. Read any fields which may have circular references. *note:* this
    *must* be done after registering an object instance, or we will fail to
    handle nested recursive structures.
