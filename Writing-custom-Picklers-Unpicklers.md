@@ -74,7 +74,7 @@ the following form:
 
 We can see these four stages in our logic:
 
-```
+```scala
 override def pickle(picklee: Foo, builder: PBuilder): Unit = {
   builder.hintTag(tag) // This is always required
   builder.beginEntry(picklee)
@@ -95,7 +95,7 @@ needs to be written does not include any `beginEntry`/`endEntry` calls, as
 these will occur elsewhere in the framework.  Instead, we focus on Grabbing
 our fields and returning a value as the only thing we have to do.
 
-```
+```scala
 override def unpickle(tag: String, reader: PReader): Any = {
   val x = stringUnpickler.unpickleEntry(reader.readField("x"))
   new Foo(x.asInstanceOf[String])
