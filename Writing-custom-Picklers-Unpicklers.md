@@ -107,7 +107,38 @@ and use these fields to instantiate the value.   Note that during unpickling, we
 are always returning `Any` and therefor casting will be needed on values.
 
 
-## TODO - Handling null
+## Handling null
+
+If you're pickling a value which is allowed to be `null`, you will need toadd some explicit handling of null in the pickle/unpickle methods.
+
+First, the pickle method should explicitly delegate to the null pickler
+```scala
+override def pickle(picklee: Foo, builder: PBuilder): Unit =
+  if(picklee == null) {
+    builder.hintTag(Defaults.nullPickler.tag)
+    Defaults.nullPickler.pickle(null, builder)
+  } else {
+    builder.hintTag(tag) // This is always required
+    builder.beginEntry(picklee)
+       builder.putField("x", { fieldBuilder =>
+          stringPickler.pickle(picklee.x, fieldBuilder)
+       })
+    builder.endEntry()
+  }
+```
+
+Next, the unpickler needs to check to see if the pickle is tagged as null:
+
+```scala
+override def unpickle(tag: String, reader: PReader): Any =
+  if(tag == FastTypeTag.Null.key) null else {
+    val x = stringUnpickler.unpickleEntry(reader.readField("x"))
+    new Foo(x.asInstanceOf[String])
+  }
+```
+
+You can see the benefit of having a type tag, as we're using this to
+catch a serialized `null` value versus an instance of `Foo`.
 
 ## TODO - Handlign subclasses
 
@@ -265,25 +296,30 @@ The above code is doing three things:
 Next, we ened to update the unpickler to handle sharing as well.  We do so via:
 
 ```scala
-override def unpickle(tag: String, reader: PReader): Any = {
-  // Grab the `oid` that will match up with the exact same `oid` from the pickler.
-  val oid = _root_.scala.pickling.internal.`package`.preregisterUnpicklee()  
-  val name = stringUnpickler.unpickleEntry(reader.readField("name"))
-  // Register the value of this pickle with the cache.  We MUST do this
-  // before we recurse down fields, because
-  val result = Node(name.asInstanceOf[String], edge.asInstanceOf[Node])
-  scala.pickling.internal.registerUnpicklee(result, oid)
-  // Asign the edge to our node
-  val edge = unpickleEntry(reader.readField("edge"))
-  result.edge = edge  
-  result
-}
+override def unpickle(tag: String, reader: PReader): Any =
+  if(tag === FastTypeTag.Ref.key) {
+    Defaults.refUnpickler.unpickle(tag, reader)
+  } else {
+    // Grab the `oid` that will match up with the exact same `oid` from the pickler.
+    val oid = _root_.scala.pickling.internal.`package`.preregisterUnpicklee()  
+    val name = stringUnpickler.unpickleEntry(reader.readField("name"))
+    // Register the value of this pickle with the cache.  We MUST do this
+    // before we recurse down fields, because
+    val result = Node(name.asInstanceOf[String], edge.asInstanceOf[Node])
+    scala.pickling.internal.registerUnpicklee(result, oid)
+    // Asign the edge to our node
+    val edge = unpickleEntry(reader.readField("edge"))
+    result.edge = edge  
+    result
+  }
 ```
 
 The above code follows this algorithm:
-1. Preregister for the `oid` you'll need for your object.
-2. Create an instance of `Node` we register with the object cache.  This
+1. First check to see if we're just looking up a reference from the cache.
+2. If not unpickling a previous value,
+   Preregister for the `oid` you'll need for your object.
+3. Create an instance of `Node` we register with the object cache.  This
    instance will be used everywhere the reader finds an oid reference.
-3. REad any fields which may have circular references. *note:* this
+4. REad any fields which may have circular references. *note:* this
    *must* be done after registering an object instance, or we will fail to
    handle nested recursive structures.
