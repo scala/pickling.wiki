@@ -88,7 +88,7 @@ override def pickle(picklee: Foo, builder: PBuilder): Unit = {
 
 ### Writing the unpickling logic
 
-The unpickling logic is a bit different than the pickling logic.   THis is
+The unpickling logic is a bit different than the pickling logic.   This is
 because the pickling framework requires the use of type tags to ensure proper
 runtime decoding of class hierarchies.    As such, the unpickling logic that
 needs to be written does not include any `beginEntry`/`endEntry` calls, as
