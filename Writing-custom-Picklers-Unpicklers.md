@@ -109,7 +109,7 @@ are always returning `Any` and therefor casting will be needed on values.
 
 ## Handling null
 
-If you're pickling a value which is allowed to be `null`, you will need toadd some explicit handling of null in the pickle/unpickle methods.
+If you're pickling a value which is allowed to be `null`, you will need to add some explicit handling of null in the pickle/unpickle methods.
 
 First, the pickle method should explicitly delegate to the null pickler
 ```scala
