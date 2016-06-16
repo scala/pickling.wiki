@@ -45,7 +45,7 @@ There's a lot going on in this code, so let's walk through it each step by step.
 
 ### Grabbing picklers for our nested members
 
-First thing we have to do is grab the picklers we will use when pickling/unpickling the memebers of our object.  Since the `Foo` class consists of only a single string, this means grabing the pickler/unpickler for string:
+First thing we have to do is grab the picklers we will use when pickling/unpickling the members of our object.  Since the `Foo` class consists of only a single string, this means grabing the pickler/unpickler for string:
 
 ```scala
 private val stringPickler = implicitly[Pickler[String]]
